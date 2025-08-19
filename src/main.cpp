@@ -20,15 +20,16 @@ unsigned long longPressTime = 2000;    // Long press functionality to enable
 unsigned long lastFlash = 500;          // Delay to make timer flashing more fluid
 bool longPressActive[buttonArrayLength] = {false, false, false, false};
 bool flashState = true; 
+const int timerCount = 4;
 
 // Declaring variables
 char timeStr[6];
 char timerStr[8];
 int buttonState[buttonArrayLength] = {LOW, LOW, LOW, LOW};
 int lastButtonState[buttonArrayLength] = {LOW, LOW, LOW, LOW};
-int timerOneState = 0;
+int timerState[4] = {0, 0, 0, 0};
 int activeTimer = 0; 
-int timers[2] = {600, 600};
+int timers[4] = {600, 600, 600, 600};
 
 // Declaration for an SSD1306 display connected to I2C (SDA, SCL pins)
 Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
@@ -91,8 +92,8 @@ void loop() {
       }
     }
 
-      // Adding the long press logic
-    if (buttonState[i] == HIGH && !longPressActive[i] && timerOneState == LOW){
+      // Adding the long press logic for the currently active timer
+    if (buttonState[i] == HIGH && !longPressActive[i] && timerState[activeTimer] == LOW){
       if (millis() - buttonPressStart[i] > longPressTime) {
         longPressActive[i] = true;
       }
@@ -102,21 +103,31 @@ void loop() {
 
 
 
-    // Timer one logic
+    // Timer logic, counting down every second for all active timers
     if ((currentMillis - previousMillis) > setDelay) {
       previousMillis = millis();
+      
+      // Iterate to timer states, if the state is high, decrement the timer.
 
-      if (timerOneState == 1 && timers[activeTimer] > 0) {
-        timers[activeTimer]--;
+      for (int i = 0; i < timerCount; i++) {
+        if (timerState[i] == HIGH && timers[i] > 0) {
+          timers[i]--;
+        }
       }
       displayScreen(timers[activeTimer]);
+          
+      // Printing some timer values to check functionality
+      Serial.print("Timer 1: ");
+      Serial.print(timers[0]);
+      Serial.print(", Timer 2: ");
+      Serial.println(timers[1]);
     }
 }
 
 
 void displayScreen(int currentTime)
 {
-  // Function that will generate Screen 1 - assigned to timer 1:
+  // Function that will generate individual Timer Screen 
   // Takes the current time as an input parameter
   // No return parameter.
 
@@ -155,10 +166,12 @@ void formatTime(unsigned long seconds)
 
 void handleButtonShortPress(int buttonNumber) 
 {
+  // Function taking the following input paramter: int buttonNumber, should be less than 4.
+  // This function handles the task assignment for each button.
   switch (buttonNumber)
   {
   case 0:
-    timerOneState = !timerOneState;
+    timerState[activeTimer] = !timerState[activeTimer];
     break;
   case 1:
     increaseTimer();
@@ -174,19 +187,21 @@ void handleButtonShortPress(int buttonNumber)
 
 void increaseTimer()
 {
-  Serial.print("reached timer one");
+  // Function taking no input parameters 
+  // This function increases the timer each button click with 30 seconds
   timers[activeTimer] = timers[activeTimer] + 30;
 }
 
 void decreaseTimer()
 {
-  Serial.print("reached timer two");
+  // Function taking no input parameters 
+  // This function decreases the timer each button click with 30 seconds
   timers[activeTimer] = timers[activeTimer] - 30;
 }
 
 void switchTimer()
 {
-  if (activeTimer < 1) {
+  if (activeTimer < timerCount - 1) {
     activeTimer = activeTimer + 1;
   } else {
     activeTimer = 0;
