@@ -12,15 +12,18 @@ const int buttonPins[buttonArrayLength] = {12, 11, 8, 7};
 // Declaring constant parameters;
 unsigned long currentMillis = 0;
 unsigned long previousMillis = 0;
+unsigned long lastFlashMillis = 0;
+unsigned long refreshMillis = 0;
 const unsigned long setDelay = 1000;  // Delay is in milliseconds
 unsigned long buttonDebounceDelay = 50;     // debounce delay in milliseconds
 unsigned long lastDebounceTime[buttonArrayLength] = {0, 0, 0, 0};
 unsigned long buttonPressStart[buttonArrayLength] = {0, 0, 0, 0};
 unsigned long longPressTime = 2000;    // Long press functionality to enable
-unsigned long lastFlash = 500;          // Delay to make timer flashing more fluid
+unsigned long flashInterval = 500;          // Delay to make timer flashing more fluid
 bool longPressActive[buttonArrayLength] = {false, false, false, false};
 bool flashState = true; 
 const int timerCount = 4;
+const int refreshRate = 50; // refresh rate in milliseconds
 
 // Declaring variables
 char timeStr[6];
@@ -41,7 +44,6 @@ void handleButtonShortPress(int buttonNumber);
 void increaseTimer();
 void decreaseTimer();
 void switchTimer();
-
 
 void setup() {
   Serial.begin(9600);
@@ -71,17 +73,17 @@ void loop() {
 
     // Debounce push button logic reset debouncetime if button input changes
     if (reading != lastButtonState[i]) {
-      lastDebounceTime[i] = millis();
+      lastDebounceTime[i] = currentMillis;
     }
 
     // If debounce time is exceeded allow the timer state to change. Checks if the current reading matches the button state
-    if (millis() - lastDebounceTime[i] > buttonDebounceDelay) {
+    if (currentMillis - lastDebounceTime[i] > buttonDebounceDelay) {
       if (reading != buttonState[i]) {
         buttonState[i] = reading;
 
         // If the button one state is high (button is pressed) registrer the time that the button starts and set long press to false.
         if (buttonState[i] == HIGH ) {
-          buttonPressStart[i] = millis();
+          buttonPressStart[i] = currentMillis;
           longPressActive[i] = false;
         } else {
         // If the buttonstate is low, trigger the short press response;
@@ -93,8 +95,8 @@ void loop() {
     }
 
       // Adding the long press logic for the currently active timer
-    if (buttonState[i] == HIGH && !longPressActive[i] && timerState[activeTimer] == LOW){
-      if (millis() - buttonPressStart[i] > longPressTime) {
+    if (i == 0 && buttonState[i] == HIGH && !longPressActive[i] && timerState[activeTimer] == LOW){
+      if (currentMillis - buttonPressStart[i] > longPressTime) {
         longPressActive[i] = true;
       }
     }
@@ -102,10 +104,16 @@ void loop() {
   }
 
 
+    // Update flash state independently from timer
+    if (currentMillis - lastFlashMillis > flashInterval) {
+        lastFlashMillis = currentMillis;
+        flashState = !flashState;
+    }
+
 
     // Timer logic, counting down every second for all active timers
-    if ((currentMillis - previousMillis) > setDelay) {
-      previousMillis = millis();
+  if ((currentMillis - previousMillis) > setDelay) {
+      previousMillis = currentMillis;
       
       // Iterate to timer states, if the state is high, decrement the timer.
 
@@ -113,15 +121,20 @@ void loop() {
         if (timerState[i] == HIGH && timers[i] > 0) {
           timers[i]--;
         }
-      }
-      displayScreen(timers[activeTimer]);
-          
+      }          
       // Printing some timer values to check functionality
       Serial.print("Timer 1: ");
       Serial.print(timers[0]);
       Serial.print(", Timer 2: ");
       Serial.println(timers[1]);
+  }
+
+  // Screen refresh independent of timer
+    if (currentMillis - refreshMillis > refreshRate) { // refresh OLED every 50ms for smooth updates
+        refreshMillis = currentMillis;
+        displayScreen(timers[activeTimer]);
     }
+
 }
 
 
@@ -141,12 +154,10 @@ void displayScreen(int currentTime)
 
   // Only the long press of button 0 affects  this state
   display.setCursor(0, 32);
-  if (longPressActive[0] == true && flashState == true) {
-    flashState = !flashState;
+  if (longPressActive[0] == true && flashState) {
     display.print("     ");
   } else {
     display.print(timeStr);
-    flashState = !flashState;
   }
   display.display();
 }
